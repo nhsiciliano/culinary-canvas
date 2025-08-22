@@ -16,7 +16,7 @@ function useLocalStorage<T>(key: string, initialValue: T): [T, Dispatch<SetState
       currentValue = initialValue;
     }
     setValue(currentValue);
-  }, [key, initialValue]);
+  }, [key]);
 
 
   useEffect(() => {
