@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useRef, ChangeEvent, useCallback } from "react";
+import { useState, useRef, ChangeEvent, useCallback, useEffect } from "react";
 import Image from "next/image";
+import { getAuth, onAuthStateChanged, User } from "firebase/auth";
 import { ChefHat, Upload, Loader, AlertTriangle, Star, X, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,8 +11,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { generateRecipesAction } from "./actions";
 import useLocalStorage from "@/hooks/use-local-storage";
 import { RecipeCard } from "@/components/recipe-card";
+import { AuthModal } from "@/components/auth-modal";
+import { app } from "@/firebase"; // Assuming your firebase config is exported as 'app'
 
 export default function Home() {
+  const [user, setUser] = useState<User | null>(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [recipes, setRecipes] = useState<string[] | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -21,6 +26,16 @@ export default function Home() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (!user) {
+      setShowAuthModal(true);
+      // Optionally clear the selected file if authentication is required first
+      if(fileInputRef.current) {
+        fileInputRef.current.value = "/"
+      }
+      return;
+    }
+
+    
     const file = event.target.files?.[0];
     if (file) {
       const reader = new FileReader();
@@ -34,7 +49,11 @@ export default function Home() {
   };
 
   const handleUploadClick = () => {
-    fileInputRef.current?.click();
+    if (!user) {
+      setShowAuthModal(true);
+    } else {
+      fileInputRef.current?.click();
+    }
   };
 
   const clearImage = () => {
@@ -70,6 +89,15 @@ export default function Home() {
         : [...prev, recipe]
     );
   }, [setFavorites]);
+
+  useEffect(() => {
+    const auth = getAuth(app);
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+    });
+
+    return () => unsubscribe(); // Cleanup the listener on unmount
+  }, []);
 
 
   return (
@@ -203,6 +231,10 @@ export default function Home() {
           </CardContent>
         </Card>
       </main>
+
+      <AuthModal 
+        isOpen={showAuthModal} 
+        onClose={() => setShowAuthModal(false)} />
     </div>
   );
 }
