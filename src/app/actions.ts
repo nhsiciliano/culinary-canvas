@@ -1,20 +1,20 @@
 "use server";
 
-import { generateRecipesFromPhoto } from "@/ai/flows/generate-recipe";
+import { generateRecipesFromPhoto, Recipe } from "@/ai/flows/generate-recipe";
 
 interface ActionResult {
-  recipes: string[];
+  recipes: Recipe[];
   error: string | null;
 }
 
-export async function generateRecipesAction(photoDataUri: string): Promise<ActionResult> {
+export async function generateRecipesAction(photoDataUris: string[]): Promise<ActionResult> {
   try {
-    if (!photoDataUri) {
-      return { recipes: [], error: "No image provided." };
+    if (!photoDataUris || photoDataUris.length === 0) {
+      return { recipes: [], error: "No images provided." };
     }
-    const result = await generateRecipesFromPhoto({ photoDataUri });
+    const result = await generateRecipesFromPhoto({ photoDataUris });
     if (!result.recipes || result.recipes.length === 0) {
-      return { recipes: [], error: "Could not generate any recipes from this image. Try a different one!" };
+      return { recipes: [], error: "Could not generate any recipes from these images. Try different ones!" };
     }
     return { recipes: result.recipes, error: null };
   } catch (e) {

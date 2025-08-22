@@ -12,40 +12,63 @@ import { generateRecipesAction } from "./actions";
 import useLocalStorage from "@/hooks/use-local-storage";
 import { RecipeCard } from "@/components/recipe-card";
 import { AuthModal } from "@/components/auth-modal";
+import { Recipe, RecipeDetail } from "@/components/recipe-detail";
 import { app } from "@/firebase"; // Assuming your firebase config is exported as 'app'
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [recipes, setRecipes] = useState<string[] | null>(null);
+  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
+  const [recipes, setRecipes] = useState<Recipe[] | null>(null);
+  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [favorites, setFavorites] = useLocalStorage<string[]>("favorites", []);
+  const [favorites, setFavorites] = useLocalStorage<Recipe[]>("favorites", []);
+  const [dragActive, setDragActive] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleFiles = (files: FileList | null) => {
     if (!user) {
       setShowAuthModal(true);
-      // Optionally clear the selected file if authentication is required first
-      if(fileInputRef.current) {
-        fileInputRef.current.value = "/"
-      }
       return;
     }
-
-    
-    const file = event.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result as string);
-        setRecipes(null);
-        setError(null);
-      };
-      reader.readAsDataURL(file);
+    if (files) {
+      const newPreviews: string[] = [];
+      for (const file of Array.from(files)) {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          newPreviews.push(reader.result as string);
+          if (newPreviews.length === files.length) {
+            setImagePreviews(prev => [...prev, ...newPreviews]);
+            setRecipes(null);
+            setError(null);
+          }
+        };
+        reader.readAsDataURL(file);
+      }
     }
+  };
+
+  const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+    handleFiles(event.target.files);
+  };
+
+  const handleDrag = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true);
+    } else if (e.type === "dragleave") {
+      setDragActive(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    handleFiles(e.dataTransfer.files);
   };
 
   const handleUploadClick = () => {
@@ -56,8 +79,8 @@ export default function Home() {
     }
   };
 
-  const clearImage = () => {
-    setImagePreview(null);
+  const clearImages = () => {
+    setImagePreviews([]);
     setRecipes(null);
     setError(null);
     if(fileInputRef.current) {
@@ -66,13 +89,13 @@ export default function Home() {
   };
 
   const handleSubmit = async () => {
-    if (!imagePreview) return;
+    if (imagePreviews.length === 0) return;
 
     setIsLoading(true);
     setError(null);
     setRecipes(null);
 
-    const result = await generateRecipesAction(imagePreview);
+    const result = await generateRecipesAction(imagePreviews);
     
     if (result.error) {
       setError(result.error);
@@ -82,10 +105,10 @@ export default function Home() {
     setIsLoading(false);
   };
 
-  const toggleFavorite = useCallback((recipe: string) => {
+  const toggleFavorite = useCallback((recipe: Recipe) => {
     setFavorites(prev => 
-      prev.includes(recipe) 
-        ? prev.filter(r => r !== recipe)
+      prev.some(r => r.title === recipe.title) 
+        ? prev.filter(r => r.title !== recipe.title)
         : [...prev, recipe]
     );
   }, [setFavorites]);
@@ -101,7 +124,7 @@ export default function Home() {
 
 
   return (
-    <div className="min-h-screen flex flex-col items-center p-4 sm:p-6 md:p-8">
+    <div className="min-h-screen flex flex-col items-center p-4 sm:p-6 md:p-8" onDragEnter={handleDrag}>
       <header className="w-full max-w-4xl mb-8 text-center">
         <div className="flex justify-center items-center gap-4 mb-2">
           <ChefHat className="h-10 w-10 text-primary" />
@@ -121,10 +144,14 @@ export default function Home() {
               
               <TabsContent value="generator">
                 <div className="flex flex-col items-center gap-6">
-                  {!imagePreview ? (
+                  {imagePreviews.length === 0 ? (
                     <div
-                      className="w-full h-64 border-2 border-dashed border-muted-foreground/50 rounded-lg flex flex-col justify-center items-center text-center p-4 cursor-pointer hover:bg-muted transition-colors"
+                      className={`w-full h-64 border-2 border-dashed rounded-lg flex flex-col justify-center items-center text-center p-4 cursor-pointer transition-colors ${dragActive ? "border-primary bg-primary/10" : "border-muted-foreground/50 hover:bg-muted"}`}
                       onClick={handleUploadClick}
+                      onDragEnter={handleDrag}
+                      onDragLeave={handleDrag}
+                      onDragOver={handleDrag}
+                      onDrop={handleDrop}
                       onKeyDown={(e) => e.key === 'Enter' && handleUploadClick()}
                       role="button"
                       tabIndex={0}
@@ -132,26 +159,28 @@ export default function Home() {
                     >
                       <Upload className="h-12 w-12 text-muted-foreground mb-4" />
                       <h2 className="text-xl font-semibold text-foreground">Click to upload your ingredients</h2>
-                      <p className="text-sm text-muted-foreground">or drag and drop an image</p>
+                      <p className="text-sm text-muted-foreground">or drag and drop images</p>
                     </div>
                   ) : (
-                    <div className="relative w-full max-w-md">
-                      <Image
-                        src={imagePreview}
-                        alt="Ingredients preview"
-                        width={500}
-                        height={300}
-                        className="rounded-lg object-cover w-full h-auto shadow-md"
-                        data-ai-hint="ingredients photo"
-                      />
+                    <div className="w-full">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-4">
+                        {imagePreviews.map((preview, index) => (
+                          <div key={index} className="relative aspect-square">
+                            <Image
+                              src={preview}
+                              alt={`Ingredients preview ${index + 1}`}
+                              layout="fill"
+                              className="rounded-lg object-cover shadow-md"
+                            />
+                          </div>
+                        ))}
+                      </div>
                       <Button
                         variant="destructive"
-                        size="icon"
-                        className="absolute top-2 right-2 rounded-full h-8 w-8"
-                        onClick={clearImage}
-                        aria-label="Clear image"
+                        onClick={clearImages}
+                        aria-label="Clear all images"
                       >
-                        <X className="h-4 w-4" />
+                        <X className="mr-2 h-4 w-4" /> Clear Images
                       </Button>
                     </div>
                   )}
@@ -162,11 +191,12 @@ export default function Home() {
                     onChange={handleImageChange}
                     className="hidden"
                     accept="image/png, image/jpeg, image/webp"
+                    multiple
                   />
 
                   <Button 
                     onClick={handleSubmit} 
-                    disabled={!imagePreview || isLoading} 
+                    disabled={imagePreviews.length === 0 || isLoading} 
                     size="lg" 
                     className="w-full max-w-xs font-bold text-lg"
                   >
@@ -190,12 +220,13 @@ export default function Home() {
                     <div className="w-full pt-6 border-t mt-4">
                       <h3 className="text-2xl font-headline font-semibold text-center mb-4">Generated Recipes</h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {recipes.map((recipe, index) => (
+                        {recipes.map((recipe) => (
                           <RecipeCard 
-                            key={index} 
-                            recipe={recipe} 
-                            isFavorite={favorites.includes(recipe)} 
+                            key={recipe.title} 
+                            recipe={recipe.title} 
+                            isFavorite={favorites.some(r => r.title === recipe.title)} 
                             onToggleFavorite={() => toggleFavorite(recipe)}
+                            onClick={() => setSelectedRecipe(recipe)}
                           />
                         ))}
                       </div>
@@ -209,12 +240,13 @@ export default function Home() {
                   <h3 className="text-2xl font-headline font-semibold text-center mb-4">Your Favorite Recipes</h3>
                   {favorites.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {favorites.map((recipe, index) => (
+                      {favorites.map((recipe) => (
                         <RecipeCard 
-                          key={index} 
-                          recipe={recipe} 
+                          key={recipe.title} 
+                          recipe={recipe.title} 
                           isFavorite={true} 
                           onToggleFavorite={() => toggleFavorite(recipe)}
+                          onClick={() => setSelectedRecipe(recipe)}
                         />
                       ))}
                     </div>
@@ -235,6 +267,12 @@ export default function Home() {
       <AuthModal 
         isOpen={showAuthModal} 
         onClose={() => setShowAuthModal(false)} />
+
+      <RecipeDetail
+        recipe={selectedRecipe}
+        isOpen={!!selectedRecipe}
+        onClose={() => setSelectedRecipe(null)}
+      />
     </div>
   );
 }

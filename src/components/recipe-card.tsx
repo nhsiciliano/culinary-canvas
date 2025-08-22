@@ -9,11 +9,15 @@ interface RecipeCardProps {
   recipe: string;
   isFavorite: boolean;
   onToggleFavorite: () => void;
+  onClick: () => void;
 }
 
-export function RecipeCard({ recipe, isFavorite, onToggleFavorite }: RecipeCardProps) {
+export function RecipeCard({ recipe, isFavorite, onToggleFavorite, onClick }: RecipeCardProps) {
   return (
-    <Card className="flex flex-col h-full overflow-hidden transition-all hover:shadow-md hover:-translate-y-1">
+    <Card 
+      className="flex flex-col h-full overflow-hidden transition-all hover:shadow-lg hover:-translate-y-1 cursor-pointer"
+      onClick={onClick}
+    >
       <CardHeader className="flex-row items-start gap-4 pb-4">
         <div className="bg-primary/20 p-2 rounded-full">
             <Utensils className="h-6 w-6 text-primary" />
@@ -22,7 +26,7 @@ export function RecipeCard({ recipe, isFavorite, onToggleFavorite }: RecipeCardP
         <Button
           variant="ghost"
           size="icon"
-          onClick={onToggleFavorite}
+          onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }}
           className="rounded-full text-muted-foreground hover:text-amber-500"
           aria-label={isFavorite ? `Remove ${recipe} from favorites` : `Add ${recipe} to favorites`}
         >
@@ -30,7 +34,7 @@ export function RecipeCard({ recipe, isFavorite, onToggleFavorite }: RecipeCardP
         </Button>
       </CardHeader>
       <CardContent className="flex-grow">
-        {/* Placeholder for future content like description or ingredients */}
+        <p className="text-sm text-muted-foreground">Click to see the full recipe.</p>
       </CardContent>
     </Card>
   );
