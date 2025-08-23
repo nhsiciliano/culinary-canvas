@@ -8,21 +8,24 @@ import { Label } from "@/components/ui/label";
 import { Auth, RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult } from "firebase/auth";
 import { app } from '../firebase';
 import { useToast } from "@/hooks/use-toast";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { countryCodes } from "@/lib/country-codes";
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-// Add a type declaration for recaptchaVerifier to the global scope
 declare global {
   interface Window {
-    recaptchaVerifier: any; // Using 'any' for simplicity, can be more specific if needed
+    recaptchaVerifier: any;
   }
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [countryCode, setCountryCode] = useState(countryCodes[0].code);
+  const [selectedCountry, setSelectedCountry] = useState(countryCodes[0]);
   const [verificationCode, setVerificationCode] = useState("");
   const [showVerificationInput, setShowVerificationInput] = useState(false);
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
@@ -35,29 +38,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     let recaptchaTimeout: NodeJS.Timeout;
 
     if (isOpen && typeof window !== 'undefined') {
-      // Retrasar ligeramente la inicialización para asegurar que el DOM esté listo
       recaptchaTimeout = setTimeout(() => {
         try {
           const auth: Auth = require("firebase/auth").getAuth(app);
-          // Initialize the recaptcha verifier
-          window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', { // Make sure 'recaptcha-container' exists in the DOM
+          window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
             'size': 'invisible',
-            'callback': (response: any) => {
-              // reCAPTCHA solved, allow signInWithPhoneNumber.
-              // This callback is not strictly needed for the invisible recaptcha
-            },
+            'callback': (response: any) => {},
             'expired-callback': () => {
-              // Response expired. Ask user to solve reCAPTCHA again.
               setError("reCAPTCHA expired, please try again.");
             }
           });
         } catch (err) {
           console.error("Error initializing recaptcha:", err);
-          // Manejar el error de inicialización si ocurre
         }
-      }, 100); // Pequeño retraso de 100ms
+      }, 100);
     } else {
-      // Clean up the recaptcha verifier when the modal is closed
       if (typeof window !== 'undefined' && window.recaptchaVerifier) {
         window.recaptchaVerifier.clear();
         delete window.recaptchaVerifier;
@@ -70,7 +65,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setIsLoading(true);
     try {
       const auth: Auth = require("firebase/auth").getAuth(app);
-      const result = await signInWithPhoneNumber(auth, phoneNumber, window.recaptchaVerifier);
+      const fullPhoneNumber = `${countryCode}${phoneNumber}`;
+      const result = await signInWithPhoneNumber(auth, fullPhoneNumber, window.recaptchaVerifier);
       setConfirmationResult(result);
       setShowVerificationInput(true);
       toast({
@@ -96,12 +92,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     try {
       if (confirmationResult) {
         await confirmationResult.confirm(verificationCode);
-        // User is signed in
         toast({
           title: "Autenticación exitosa",
           description: "Has iniciado sesión correctamente.",
         });
-        onClose(); // Close the modal on successful authentication
+        onClose();
       }
     } catch (err: any) {
       console.error("Error verifying code:", err);
@@ -113,6 +108,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       });
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleCountryChange = (value: string) => {
+    const country = countryCodes.find((c) => c.name === value);
+    if (country) {
+      setSelectedCountry(country);
+      setCountryCode(country.code);
     }
   };
 
@@ -129,14 +132,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           {!showVerificationInput ? (
             <div className="grid gap-2">
               <Label htmlFor="phone">Número de teléfono</Label>
-              <Input
-                id="phone"
-                type="tel"
-                placeholder="+1 555 123 4567"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                disabled={isLoading}
-              />
+              <div className="flex gap-2">
+                <Select value={selectedCountry.name} onValueChange={handleCountryChange}>
+                  <SelectTrigger className="w-[150px]">
+                    <SelectValue placeholder="Select code" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {countryCodes.map((country) => (
+                      <SelectItem key={country.name} value={country.name}>
+                        {country.flag} {country.code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  id="phone"
+                  type="tel"
+                  placeholder="555 123 4567"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  disabled={isLoading}
+                />
+              </div>
             </div>
           ) : (
             <div className="grid gap-2">
